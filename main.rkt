@@ -2,8 +2,12 @@
 
 (module+ main
   (require racket/cmdline)
-  (require rackcheck)
+  (require racket/list)
   (require racket/dict)
+  (require rackcheck)
+  (require (submod rackcheck/prop private))
+  (require "src/Serialization.rkt")
+  (require (only-in "src/Runner.rkt" current-solve-seed))
   (require (prefix-in rc: "Strategies/RackcheckBespoke.rkt"))
   (require (prefix-in pl: "Strategies/ProplangBespoke.rkt"))
   (require (prefix-in prl: "Strategies/ParallelBespoke.rkt"))
@@ -20,13 +24,50 @@
                       [("ParallelBespoke" "prl") "prl"]
                       (else (error "Unknown strategy"))))
 
+   ;; `--seed N`: etna-cli v0.2.0 passes each trial a reproducible seed
+   ;; (an integer below 2^31).  Without it the trial runs unseeded, as
+   ;; before.
+   (define seed
+     (cond
+       [(index-of info "--seed") =>
+        (lambda (i)
+          (define n (string->number (list-ref info (add1 i))))
+          (unless (and (integer? n) (<= 0 n) (< n (expt 2 31)))
+            (error 'main "--seed needs an integer below 2^31"))
+          n)]
+       [else #f]))
+
    (define search-key (string-append strategy ":" property))
    ; Dynamically load the property from the strategy file
 
    (define tests 4000000)
-   (define config (make-config #:tests tests #:deadline (+ (current-inexact-milliseconds) (* 240 1000))))
+   (define config
+     (if seed
+         ;; Rackcheck's own seeding API: the same seed reproduces the
+         ;; same search, so the same tests count and the same
+         ;; counterexample.
+         (make-config #:tests tests
+                      #:deadline (+ (current-inexact-milliseconds) (* 240 1000))
+                      #:seed seed)
+         (make-config #:tests tests #:deadline (+ (current-inexact-milliseconds) (* 240 1000)))))
 
-   (define (check-rackcheck-property p) (check-property config p))
+   (define (check-rackcheck-property p)
+     (define start (current-inexact-monotonic-milliseconds))
+     (define res (check config p))
+     (define elapsed (- (current-inexact-monotonic-milliseconds) start))
+     ;; The shrunk arguments are the minimal counterexample; either way
+     ;; the case is printed in the witnesses' format, so the `test`
+     ;; runner can replay it.
+     (case (result-status res)
+       [(falsified)
+        (emit-campaign-result "found_bug" (result-tests-run res) 0 elapsed
+                               (args->case-string (or (result-args/smallest res)
+                                                      (result-args res))))]
+       [(passed)
+        (emit-campaign-result "passed" (result-tests-run res) 0 elapsed)]
+       [(timed-out)
+        (emit-campaign-result "timed_out" (result-tests-run res) 0 elapsed)]))
+
    (define (check-tartarus-property p) (p tests))
 
    (define checker-fn (case strategy
@@ -97,6 +138,9 @@
        )
      )
 
-
-   (checker-fn (dict-ref props search-key)))
+   ;; The seed reaches the property-language strategies through the
+   ;; runner's parameter.
+   (parameterize ([current-solve-seed seed])
+     (checker-fn (dict-ref props search-key)))
   )
+)
