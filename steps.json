@@ -35,7 +35,7 @@
         "Command": {
           "command": "${workload_path}/main",
           "args": [
-            "$property",
+            "${property}",
             "${strategy}",
             "--seed",
             "${seed}"
@@ -54,8 +54,8 @@
         "Command": {
           "command": "${workload_path}/main-sampler",
           "args": [
-            "$property",
-            "$tests"
+            "${property}",
+            "${tests}"
           ],
           "params": [
             "workload_path",
@@ -71,7 +71,7 @@
           "command": "${workload_path}/main-test",
           "args": [
             "${inputs}",
-            "$property"
+            "${property}"
           ],
           "params": [
             "workload_path",
