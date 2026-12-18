@@ -69,7 +69,7 @@
 ;; One campaign-result JSON line on stdout, per etna-cli v0.2.0's
 ;; campaign-result schema; `counterexample` is present only when a case
 ;; fails.
-(define (emit-campaign-result status tests discarded time-ms [counterexample #f])
+(define (emit-campaign-result status tests discarded time-ms [counterexample #f] [status-reason #f])
   (define fields
     `((status . ,(format "~a" status))
       (tests . ,tests)
@@ -78,6 +78,7 @@
   (displayln
    (jsexpr->string
     (make-hash
-     (if counterexample
-         (cons (cons 'counterexample counterexample) fields)
-         fields)))))
+     (append
+      (if counterexample `((counterexample . ,counterexample)) '())
+      (if status-reason `((status_reason . ,status-reason)) '())
+      fields)))))

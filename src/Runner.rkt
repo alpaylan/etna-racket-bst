@@ -76,19 +76,31 @@
 (define (run-loop tests p)
   (define start (current-inexact-monotonic-milliseconds))
   (define rng (make-trial-rng))
-  (define result
+  (define (elapsed) (- (current-inexact-monotonic-milliseconds) start))
+  (let/ec done
     (let loop ([n 0] [passed 0] [discards 0])
       (if (= n tests)
-          (list 'passed passed discards #f)
-          (let-values ([(res env) (generate-and-check p pl-sample rng (size-of n))])
-            (case res
-              [(fail) (list 'found_bug passed discards env)]
-              [(pass) (loop (add1 n) (add1 passed) discards)]
-              [(discard) (loop (add1 n) passed (add1 discards))])))))
-  (match-define (list status passed discards env) result)
-  (emit-outcome status passed discards
-                (- (current-inexact-monotonic-milliseconds) start)
-                env p))
+          (begin
+            (emit-campaign-result (if (and (zero? passed) (positive? discards))
+                                      "gave_up"
+                                      "passed")
+                                  passed discards (elapsed))
+            (done))
+          (with-handlers
+              ([exn:break?
+                ;; etna's timeout SIGTERM arrives as a break: report the
+                ;; trial as cut short, with the counts so far, instead of
+                ;; letting the break kill the process without a result.
+                (lambda (_)
+                  (emit-campaign-result "timed_out" passed discards (elapsed))
+                  (done))])
+            (let-values ([(res env) (generate-and-check p pl-sample rng (size-of n))])
+              (case res
+                [(fail) (emit-campaign-result "found_bug" (add1 passed) discards (elapsed)
+                                               (args->case-string (env->args p env)))
+                         (done)]
+                [(pass) (loop (add1 n) (add1 passed) discards)]
+                [(discard) (loop (add1 n) passed (add1 discards))])))))))
 
 ;; ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
@@ -184,10 +196,18 @@
 (define (parallel-run-loop tests p [workers (processor-count)])
   (define start (current-inexact-monotonic-milliseconds))
   (define seed (current-solve-seed))
-  (define-values (status passed discards env)
-    (if seed
-        (seeded-parallel-run tests p workers seed)
-        (legacy-parallel-run tests p workers)))
-  (emit-outcome status passed discards
-                (- (current-inexact-monotonic-milliseconds) start)
-                env p))
+  (with-handlers
+      ([exn:break?
+        ;; etna's timeout SIGTERM arrives as a break: report the trial as
+        ;; cut short rather than killed without a result.  The workers'
+        ;; counts are lost with the futures, so report none.
+        (lambda (_)
+          (emit-campaign-result "timed_out" 0 0
+                                (- (current-inexact-monotonic-milliseconds) start)))])
+    (define-values (status passed discards env)
+      (if seed
+          (seeded-parallel-run tests p workers seed)
+          (legacy-parallel-run tests p workers)))
+    (emit-outcome status passed discards
+                  (- (current-inexact-monotonic-milliseconds) start)
+                  env p)))

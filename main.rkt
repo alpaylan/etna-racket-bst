@@ -57,12 +57,24 @@
      (define elapsed (- (current-inexact-monotonic-milliseconds) start))
      ;; The shrunk arguments are the minimal counterexample; either way
      ;; the case is printed in the witnesses' format, so the `test`
-     ;; runner can replay it.
+     ;; runner can replay it.  A falsified search may have ended in an
+     ;; exception rather than a false property — rackcheck's check
+     ;; treats one as a failure — so report it as the status reason.
+     ;; A break, though, is etna's SIGTERM (a timeout): Racket raises it
+     ;; as exn:break and the check's property wrapper catches it like a
+     ;; falsification, so a search cut short by the timeout would be
+     ;; reported as a bug.  Report what actually happened.
      (case (result-status res)
        [(falsified)
-        (emit-campaign-result "found_bug" (result-tests-run res) 0 elapsed
-                               (args->case-string (or (result-args/smallest res)
-                                                      (result-args res))))]
+        (cond
+          [(exn:break? (result-e res))
+           (emit-campaign-result "timed_out" (result-tests-run res) 0 elapsed)]
+          [else
+           (emit-campaign-result "found_bug" (result-tests-run res) 0 elapsed
+                                  (args->case-string (or (result-args/smallest res)
+                                                         (result-args res)))
+                                  (let ([e (result-e res)])
+                                    (and e (exn-message e))))])]
        [(passed)
         (emit-campaign-result "passed" (result-tests-run res) 0 elapsed)]
        [(timed-out)
