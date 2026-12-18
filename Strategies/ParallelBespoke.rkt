@@ -7,7 +7,7 @@
 
 (require rackcheck/shrink-tree)
 
-(require property-language)
+(require "../src/Runner.rkt")
 
 #| Validity Properties |#
 

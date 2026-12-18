@@ -18,6 +18,15 @@
           "main-sampler.rkt"
         ]
       }
+    },
+    {
+      "Command": {
+        "command": "raco",
+        "args": [
+          "exe",
+          "main-test.rkt"
+        ]
+      }
     }
   ],
   "capabilities": {
@@ -26,13 +35,16 @@
         "Command": {
           "command": "${workload_path}/main",
           "args": [
-            "$property",
-            "${strategy}"
+            "${property}",
+            "${strategy}",
+            "--seed",
+            "${seed}"
           ],
           "params": [
             "workload_path",
             "property",
-            "strategy"
+            "strategy",
+            "seed"
           ]
         }
       }
@@ -42,13 +54,29 @@
         "Command": {
           "command": "${workload_path}/main-sampler",
           "args": [
-            "$property",
-            "$tests"
+            "${property}",
+            "${tests}"
           ],
           "params": [
             "workload_path",
             "property",
             "strategy"
+          ]
+        }
+      }
+    ],
+    "test": [
+      {
+        "Command": {
+          "command": "${workload_path}/main-test",
+          "args": [
+            "${inputs}",
+            "${property}"
+          ],
+          "params": [
+            "workload_path",
+            "inputs",
+            "property"
           ]
         }
       }

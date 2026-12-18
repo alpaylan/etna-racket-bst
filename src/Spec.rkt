@@ -96,12 +96,8 @@
   )
 
 (define (prop_UnionValid t1 t2)
-  (assumes
-   (match (list (BST? t1) (BST? t2))
-     [(list (just #t) (just #t)) (just #t)]
-     [* (nothing)]
-     )
-   (BST? (union t1 t2)))
+  (assumes (and (BST? t1) (BST? t2))
+           (BST? (union t1 t2)))
   )
 
 #| ----------- |#
@@ -121,19 +117,15 @@
   )
 
 (define (prop_UnionPost t1 t2 k)
-  (assumes
-   (match (cons (BST? t1) (BST? t2))
-     [(cons (just #t) (just #t)) (just #t)]
-     [* (nothing)]
-     )
-   (let ([search-union (find k (union t1 t2))]
-         [search-t1 (find k t1)]
-         [search-t2 (find k t2)])
-     (if (just? search-t1)
-         (just (equal? search-union search-t1))
-         (just (equal? search-union search-t2))
-         )
-     ))
+  (assumes (BST? t1)
+           (let ([search-union (find k (union t1 t2))]
+                 [search-t1 (find k t1)]
+                 [search-t2 (find k t2)])
+             (just (if (just? search-t1)
+                       (equal? search-union search-t1)
+                       (equal? search-union search-t2)
+                       ))
+             ))
   )
 
 #| ----------- |#
@@ -141,7 +133,7 @@
 #| -- Model-based Properties |#
 
 (define (deleteKey k l)
-  (filter (lambda (kv) (not (= (first kv) k))) l)
+  (filter (lambda (kv) (not (= (car kv) k))) l)
   )
 
 (define (sorted l)
@@ -155,45 +147,8 @@
     )
   )
 
-(define (l_insert k v l)
-  (match l
-    ['() (list (list k v))]
-    [(cons (list k1 v1) xs) (cond
-                              [(= k k1) (cons (list k v) xs)]
-                              [(< k k1) (cons (list k v) l)]
-                              [else (append (list (list k1 v1)) (l_insert k v xs))]
-                              )
-                            ]
-    )
-  )
-
-(define (l_sort l)
-  (match l
-    ['() null]
-    [(cons (list k v) l2) (l_insert k v (l_sort l2))]
-    )
-  )
-
-(define  (l_find k l)
-  (match (filter (lambda (kv) (= (first kv) k)) l)
-    ['() (nothing)]
-    [(cons kv *) (just (second kv))]
-    )
-  )
-
-(define (l_unionBy f l1 l2)
-  (match l1
-    ['() l2]
-    [(cons (list k v) l1_2)
-     (let ([l2_2 (deleteKey k l2)])
-       (let ([v1 (match (l_find k l2) [(nothing) v] [(just v1) (f v v1)])])
-         (l_insert k v1 (l_unionBy f l1_2 l2_2))))
-     ]
-    )
-  )
-
 (define (prop_InsertModel t k v)
-  (assumes (BST? t) (just (equal? (tree->list (insert k v t)) (l_insert k v (deleteKey k (tree->list t))))))
+  (assumes (BST? t) (just (equal? (tree->list (insert k v t)) (insert-sorted k v (remove-key k (tree->list t))))))
   )
 
 (define (prop_DeleteModel t k)
@@ -201,12 +156,9 @@
   )
 
 (define (prop_UnionModel t1 t2)
-  (assumes (match (cons (BST? t1) (BST? t2))
-             [(cons (just #t) (just #t)) (just #t)]
-             [* (nothing)]
-             )
+  (assumes (and (BST? t1) (BST? t2))
            (just (equal? (tree->list (union t1 t2))
-                         (l_sort (l_unionBy (lambda (x *) x) (tree->list t1) (tree->list t2)))
+                         (union-sorted (tree->list t1) (tree->list t2))
                          )
                  )
            )
@@ -233,10 +185,7 @@
   )
 
 (define (prop_InsertUnion t1 t2 k v)
-  (assumes (match (cons (BST? t1) (BST? t2))
-             [(cons (just #t) (just #t)) (just #t)]
-             [* (nothing)]
-             )
+  (assumes (and (BST? t1) (BST? t2))
            (tree-equiv? (insert k v (union t1 t2)) (union (insert k v t1) t2))
            )
   )
