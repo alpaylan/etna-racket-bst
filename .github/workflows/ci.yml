@@ -8,10 +8,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        racket-version: ["stable", "current"]
-        racket-variant: ["BC", "CS"]
+        # Racket 9.x ships no BC builds: 8.17 is the last release with a
+        # BC installer, so the BC job pins it.  There is no BC snapshot
+        # for "current", so only CS is tracked there (experimental).
         include:
-          - racket-version: current
+          - racket-version: "stable"
+            racket-variant: "CS"
+          - racket-version: "8.17"
+            racket-variant: "BC"
+          - racket-version: "current"
+            racket-variant: "CS"
             experimental: true
     steps:
       - uses: actions/checkout@v3.1.0
